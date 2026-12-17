@@ -37,7 +37,7 @@ Codex Desktop
 
 ## 文档
 
-- 规格 Issue：创建后补充链接（记录目标、功能范围、架构、验收标准与阶段计划）
+- [规格 Issue #1](https://github.com/nyygyt-liao/codex-mattskills-deck/issues/1)：项目目标、功能范围、架构、验收标准与阶段计划
 
 ## 参与协作
 
