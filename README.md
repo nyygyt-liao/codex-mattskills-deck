@@ -132,8 +132,24 @@ npm run probe:app-server [-- --with-test-thread]
 - 会话状态由 JSONL 生命周期事件推断；未知格式会降级为 `unknown`。WorkRoute 不解析消息正文。
 - GitHub/GitLab 真实联调（自建实例/关系/权限）未在自动化中执行，只测试了 fake runner。
 - 高级 Git 历史迁移只提供补丁导出预览，不自动导入/改写历史；跨平台（macOS/Linux）未实机验证。
+- 慢任务的取消/超时在 Git 与 app-server 领域 API 层支持 `AbortSignal`/超时并在 UI 显示 busy/错误重试，但未提供独立的后台任务队列与逐任务进度条；日志/诊断导出未实现（错误与探测输出已脱敏，不写含秘密的日志）。
 - Markdown tracker 约定为 `docs/agents/issue-tracker/**`（`issues/`、`maps/`、`_template-issue.md`、`_template-map.md`）；不符合该布局的仓库需通过初始化向导创建模板。
 - 许可证尚未确定（未添加 LICENSE）；插件对外显示名与打包发布流程待维护者决定。
+
+## 规格验收矩阵（Issue #1 摘要）
+
+| 规格项 | 状态 | 证据 / 说明 |
+| --- | --- | --- |
+| P0 插件清单、stdio MCP Server、global/thread 入口与主题 | 已实现，桌面呈现待人工 | `test/server.test.ts` 校验工具、entrypoint、内联资源与 CSP；`npm run preview` 1280/320 无横向溢出；真实 Codex 主题仍按上手检 |
+| P0 任务板、状态过滤、详情/评论/关系、加载/空/错误状态 | 已实现 | Markdown/GitHub/GitLab tracker + `test/server.test.ts` + `test/ui-format.test.ts` |
+| P0 技能面板、提示词与 `message.send` 草稿回退 | 已实现，草稿行为待桌面确认 | `src/skills`、`src/prompts`、`src/app/bridge.ts`（仅 `send:false`）；桌面手工步骤见上 |
+| P0 Markdown/GitHub/GitLab 后端与权限/错误脱敏 | 已实现（真实仓库联调待人工） | `test/markdown-tracker.test.ts`、`test/github-tracker.test.ts`、`test/gitlab-tracker.test.ts` 全部 fake runner/临时目录 |
+| P0 环境检查、设置持久化、DSH 迁移 | 已实现 | `test/skills-prompts-env-settings.test.ts`、`test/server.test.ts` |
+| P1 Git 只读视图与 stage/unstage/commit/fetch/pull/push 计划确认 | 已实现 | `test/git-core.test.ts`、`test/integration-phase2.test.ts` |
+| P1 WorkRoute、多工作区、初始化向导 | 已实现 | `test/workroute-setup.test.ts`、`test/integration-phase2.test.ts` |
+| P1 慢任务取消/进度、日志与诊断导出 | 部分实现 / 未实现 | Git 与 app-server API 支持取消与超时，UI 有 busy 与错误重试；无独立任务队列进度条；日志/诊断导出未实现 |
+| P2 GitLab、Markdown 完整能力、高级 Git、中英文、更新/兼容、本地打包 | 已实现 | 对应领域测试、`test/integration-phase2.test.ts`、`test/i18n-update-package.test.ts`、`npm run check:package` |
+| P2 macOS/Linux 验证 | 未验证 | 本阶段只在 Windows 11 自动化与预览；跨平台需后续手工/CI 验证 |
 
 ## 参与协作
 
