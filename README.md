@@ -1,98 +1,63 @@
 # Codex MattSkills Deck
 
-做一个**基于 MattSkills 的 Codex 带图形化插件**，把 [MattSkillsDeck](https://github.com/FeatherHunter/dsh-mattpocock-skills-deck) 的任务板、技能面板、提示词注入、环境检查和版本管理体验带到 Codex 桌面端。
+基于 [MattSkills](https://github.com/FeatherHunter/dsh-mattpocock-skills-deck) 的 Codex 图形化本地插件：本地市场插件 + stdio MCP Server + 内联 MCP App（侧栏全局页与会话右侧面板）。它把任务板、27 个 MattSkills 技能、提示词草稿、环境检查、多后端 tracker、基础/高级 Git、WorkRoute、初始化向导、设置和中英文界面带到 Codex 桌面端。
 
-> **当前状态：Phase 0 纵向原型。** 已提供可本地安装的 Codex 插件骨架、stdio MCP Server、内联 MCP App 页面（global 侧栏页 + thread 会话右侧面板）、3 条假任务、草稿注入、只读会话 JSONL 读取与 `codex app-server` 探测。界面在 Codex 桌面端的实际呈现与 `message.send` 草稿行为仍需按下方“手工验收”在桌面端确认；尚未实现 Phase 1 功能。
+> **当前状态：0.3.0 Phase 3 候选版本。** 所有自动化检查通过；MCP App 的真实宿主呈现、`message.send` 的 `send:false` 草稿行为与 `codex://` 深链仍需在 Windows 11 的 Codex 桌面端按下方“手工验收”确认。许可证尚未确定，仓库暂未添加 LICENSE。
 
-## 项目定位
+## 功能
 
-- **面向 Codex 桌面端**：以 Codex 原生插件、MCP Server 和 MCP Apps 为载体提供图形界面。
-- **基于 MattSkills**：复用 MattSkills 的技能体系与工作流，优先兼容已有的 `~/.agents/skills`。
-- **图形化而非纯命令行**：在 Codex 中使用任务板、票据详情、地图、技能面板和侧栏状态区完成日常操作。
-- **开放协作**：仓库公开，欢迎通过 Issue 和 Pull Request 参与讨论与实现。
+- **任务板**：读取当前工作区的探索/实施地图、Issue 列表、状态/标签/搜索过滤、票据详情、验收标准、标签、评论、父子与阻塞关系；支持生成执行提示词、复制信息、生成实验性新会话深链。
+- **多 tracker 后端**：本地 Markdown（`docs/agents/issue-tracker/**`，frontmatter + 模板守卫 + 指纹冲突检查 + CRLF 保留）、GitHub（复用 `gh` 登录态）、GitLab（复用 `glab`，支持自建实例 base URL）。写操作（创建/更新/评论）都必须先返回预览计划，再用确认令牌执行。
+- **技能面板**：识别 27 个 MattSkills，显示安装状态、缺失/损坏容错、`SKILL.md` 原文与中英文资源标记；可生成技能提示词并注入草稿或复制。
+- **提示词与工作流**：探索、实施、执行、技能调用、工作流初始化；新增需求可选探索/实施流程、目标工作区、预览提示词。注入只经 `OpenAIExtensions.message.send` 且固定 `send: false`（`target: "new" | "active"`），不自动发送；宿主不支持或失败时回退复制并提示。
+- **环境检查**：`git`、`gh`、`glab`、登录状态、技能完整性、工作区路径、Git 远端与 Markdown 后端绑定；错误与输出会脱敏。
+- **设置与迁移**：后端选择、工作区、刷新间隔（5–300 秒）、语言、标签调色板、面板偏好；原子写入插件数据目录，损坏文件先备份。支持只读预览 DSH 旧设置并在确认后迁移（不删除旧目录）。
+- **Git 版本管理**：只读 status/diff/log/branches/worktrees/remotes；受控写操作 stage/unstage/commit/fetch/pull/push，需计划 + 确认令牌 + 状态指纹校验，过期/陈旧计划拒绝；不提供 force 或跳过钩子。
+- **高级 Git**：stash push/apply/pop/drop、rebase 开始/继续/跳过/中止、冲突状态与解决标记/继续/中止、仓库诊断、子模块状态/更新、撤销点记录/恢复、历史补丁导出；危险操作需要 `explicitAck` 二次确认、计划令牌和状态指纹。
+- **WorkRoute**：按工作区聚合近期 Codex 会话元数据（running / idle / completed / unknown），有界缓存与降级；只使用元数据/事件类型，不读取或展示消息正文。
+- **初始化向导**：环境检查 → 后端选择 → 工作区/标签确认 → 提示词预览 → 显式送入草稿/复制 → 完成；状态机可序列化。初始化文件写入独立预览并确认，不覆盖已存在模板。
+- **中英文 UI 与版本兼容**：`zh-CN`/`en-US` 字典与缺译回退；能力/版本兼容摘要与降级提示；更新检查只在显式操作时发生，仅允许 https，不自动下载/安装、不发送遥测。
 
-## 计划能力
-
-- 任务板：探索地图、实施地图、Issue 列表、票据详情与评论。
-- 技能面板：查看 MattSkills 技能说明并注入提示词。
-- 快捷工作流：选择探索/实施流程，向当前或新会话发送提示词草稿。
-- 多后端：优先支持仓库 Markdown 与 GitHub，再扩展 GitLab。
-- 环境检查与初始化向导。
-- 基础 Git 版本管理：改动、历史、worktree、提交、拉取与推送。
-- WorkRoute 与多会话状态展示。
-
-## 技术方向
-
-```text
-Codex Desktop
-  ├─ Codex 插件清单与本地市场
-  ├─ MCP App 图形界面（侧栏全局页 / 会话侧面板 / 内联卡片）
-  └─ stdio MCP Server（Node.js / TypeScript）
-       ├─ 复用 MattSkillsDeck 的跟踪器、Git 与配置逻辑
-       ├─ Codex 桥接层（提示词草稿、深链、app-server、会话文件）
-       └─ 插件本地数据目录
-```
-
-前端按 Codex MCP Apps 的方式实现，不直接嵌入 DSH 前端，也不依赖修改 Codex 安装文件。
-
-## 文档
-
-- [规格 Issue #1](https://github.com/nyygyt-liao/codex-mattskills-deck/issues/1)：项目目标、功能范围、架构、验收标准与阶段计划
-
-## 参与协作
-
-仓库当前处于公开设计和实现准备阶段。欢迎提交 Issue 讨论需求、补充边界条件，或在规格明确后提交 Pull Request。
-
-正式开源许可证将在实现开始前确定并补充到仓库中。
-
-## 开发与本地安装（Phase 0）
-
-### 环境与锁定版本
-
-- 目标环境：Windows 11、Codex 桌面端 `26.1212.5555.0`、`codex-cli 0.178.0-alpha.5`、Node.js `v24.9.0`（要求 Node ≥ 22）、npm `11.6.0`。
-- 运行时依赖（`package.json` 精确锁定）：
-  - `@openai/mcp-extensions@0.2.1`
-  - `@modelcontextprotocol/ext-apps@1.7.5`
-  - `@modelcontextprotocol/server@2.0.0`、`@modelcontextprotocol/sdk@1.32.2`、`@modelcontextprotocol/core@2.0.0`
-  - `zod@4.4.3`
-- 开发依赖：`typescript@5.9.3`、`esbuild@0.25.12`、`tsx@4.21.0`、`@types/node@22.19.0`。
-- 版本说明：`@openai/mcp-extensions@0.2.1` 的 `peerOptional` 声明要求 `@modelcontextprotocol/ext-apps@^1.7.5`，因此没有采用 `ext-apps@2.2.0`（与 0.2.1 的 peer 范围冲突，npm 会报 `ERESOLVE`）。升级任一 SDK 前先核对实际类型与 README，并重跑 `npm run typecheck`、`npm test`。
-
-### 目录
+## 目录
 
 ```text
 .agents/plugins/marketplace.json   本地市场清单（mattskills-local）
-.codex-plugin/plugin.json          Codex 插件清单（codex-mattskills-deck）
-.mcp.json                          stdio MCP Server 启动配置（node dist/server.mjs）
-assets/icon.svg                    插件图标
-src/domain/                        3 条演示任务假数据与提示词生成
-src/codexBridge/                   会话 JSONL 读取、app-server 探测、深链构造
-src/server/                        MCP Server（工具、UI 资源、stdio 入口）
-src/app/                           MCP App 前端源码（内联打包为单文件 HTML）
-scripts/build.mjs                  构建 dist/server.mjs 与 dist/ui/page.html
-scripts/preview.mjs                浏览器预览（不连接 Codex）
-scripts/install-local.mjs          本地构建 + 安装脚本
-test/                              Node 单元测试与 stdio MCP 集成测试
+.codex-plugin/plugin.json         Codex 插件清单（codex-mattskills-deck）
+.mcp.json                         stdio MCP Server 启动配置（node dist/server.mjs）
+src/contracts/                    公共版本化契约、错误码、数据边界
+src/workspace/                    路径规范化、根目录/符号链接边界、原子文本 IO
+src/storage/                      插件数据目录、原子 JSON 与损坏恢复
+src/codexBridge/                  会话 JSONL、app-server 短生命周期探测、深链
+src/tracker/markdown/             本地 Markdown tracker
+src/tracker/github/               GitHub（gh）tracker
+src/tracker/gitlab/               GitLab（glab）tracker
+src/skills/ src/prompts/          27 个技能目录与提示词构建
+src/env/ src/settings/            环境检查与设置/DSH 迁移
+src/git/core/ src/git/advanced/   受控 Git 计划/确认与高级 Git
+src/workroute/ src/setup/         WorkRoute 聚合与初始化向导状态机
+src/i18n/ src/update/             中英文文案、兼容/更新检查与数据迁移
+src/server/                       MCP Server 工具与 UI 资源注册
+src/app/                          MCP App 前端（模块化视图，内联构建为单文件）
+scripts/                          构建、预览、本地安装、包校验、本地源码打包
+test/                             node:test 单元/集成/验收测试与 fixture
+docs/architecture/contracts.md    模块所有权、契约与兼容策略
 ```
 
-### 命令
+## 环境与锁定依赖
+
+- 目标环境：Windows 11、Codex 桌面端（调研基线 `26.1212.5555.0` / `codex-cli 0.178.0-alpha.5`）、Node.js ≥ 22（本机 v24.9.0）、npm。
+- 运行时依赖精确锁定：`@openai/mcp-extensions@0.2.1`、`@modelcontextprotocol/ext-apps@1.7.5`、`@modelcontextprotocol/server@2.0.0`、`@modelcontextprotocol/sdk@1.32.2`、`@modelcontextprotocol/core@2.0.0`、`zod@4.4.3`。`ext-apps` 不能直接升到 2.x（与 `mcp-extensions@0.2.1` 的 peer 范围冲突）。
+- 开发依赖：`typescript@5.9.3`、`esbuild@0.25.12`、`tsx@4.21.0`、`@types/node@22.19.0`。
+
+## 安装与升级
 
 ```powershell
-npm install            # 安装锁定依赖
-npm run build          # 构建 dist/server.mjs 与 dist/ui/page.html（JS/CSS 全部内联）
-npm run typecheck      # tsc --noEmit
-npm test               # pretest 自动 build，再跑 node --test
-npm run preview        # http://127.0.0.1:4173/ 浏览器预览（示例会话，不调用 message.send）
-npm run probe:app-server                    # 短生命周期 app-server：initialize + thread/list
-npm run probe:app-server -- --with-test-thread  # 额外 thread/start 并自动 thread/delete 清理
-npm run install:local  # build 后执行下方两条 codex 命令
+npm ci                 # 按 package-lock 安装锁定依赖
+npm run build          # 生成 dist/server.mjs 与单文件内联 dist/ui/page.html
+npm run install:local  # 等价于 codex plugin marketplace add . + codex plugin add codex-mattskills-deck@mattskills-local
 ```
 
-`dist/` 与 `node_modules/` 不提交；本地安装前必须先 `npm run build`。`codex plugin add` 会把插件目录复制到 `~/.codex/plugins/cache/mattskills-local/codex-mattskills-deck/0.1.0`，因此构建产物 `dist/` 必须已存在。
-
-### 手动安装（等价于 `npm run install:local`）
-
-在仓库根目录执行：
+也可以手工执行：
 
 ```powershell
 codex plugin marketplace add .
@@ -100,33 +65,76 @@ codex plugin add codex-mattskills-deck@mattskills-local
 codex plugin list --marketplace mattskills-local --json
 ```
 
-安装后重启 Codex 桌面端。`codex plugin marketplace add .` 与 `codex plugin add ...` 已在当前机器上用上述版本实际验证通过（写入 `~/.codex/config.toml` 的 `[marketplaces.mattskills-local]` 与 `[plugins."codex-mattskills-deck@mattskills-local"]`）。
+安装后需**完全退出并重启 Codex 桌面端**。`dist/`、`node_modules/`、`.artifacts/` 不入库；本地安装前必须先构建。插件目录会被复制到 `~/.codex/plugins/cache/mattskills-local/codex-mattskills-deck/<version>`。
 
-### 工具与界面入口
+升级：先 `git pull`，再 `npm ci && npm run build && npm run install:local`，重启 Codex。回滚：检出上一个版本并重跑同样命令，或重新执行 `codex plugin add`。Codex 自身配置与安装目录不会被本插件修改；卸载/清理由维护者按需使用 Codex 插件命令处理，不提供自动删除。
 
-- MCP App 资源：`ui://mattskills-deck/panel.html`，MIME `text/html;profile=mcp-app`，CSP 为 `connectDomains: []`、`resourceDomains: []`，页面不请求 localhost 或外网，全部数据经 MCP 工具获取。
-- `mattskills_open_global`：`_meta["openai/ui"].entrypoints` 为 `global`，带快捷操作 `MattSkills Deck`；打开侧栏全局页。
-- `mattskills_open_thread`：`entrypoints` 为 `thread`；打开当前会话右侧面板。
-- `mattskills_snapshot`：3 条假任务 + 最近 Codex 会话只读摘要。
-- `mattskills_prompt_build`：由服务端生成待注入提示词。
-- `mattskills_deep_link`：生成 `codex://threads/new?path=...&prompt=...`，仅返回/复制，不自动打开。
-- `mattskills_app_server_probe`：短生命周期 `codex app-server` 探测（默认只读 `thread/list`；`withTestThread` 时创建测试线程并用 `thread/delete` 清理，失败回退 `thread/archive`）。
+## MCP 工具
 
-### 提示词草稿与安全边界
+- 入口与快照：`mattskills_open_global`（global entrypoint + quickAction）、`mattskills_open_thread`（thread entrypoint）、`mattskills_snapshot`、`mattskills_session_list`。
+- 跟踪器：`mattskills_issue_list`、`mattskills_issue_get`、`mattskills_issue_comments`、`mattskills_issue_create`、`mattskills_issue_update`、`mattskills_comment`（写工具无 `confirmationToken` 时只返回预览计划）。
+- 技能/提示词/环境：`mattskills_skill_list`、`mattskills_skill_get`、`mattskills_prompt_build`、`mattskills_env_check`。
+- 设置：`mattskills_settings_get`、`mattskills_settings_set`、`mattskills_settings_migrate`（预览/确认）。
+- Codex 桥接：`mattskills_deep_link`、`mattskills_app_server_probe`。
+- Git：`mattskills_git_status`、`mattskills_git_diff`、`mattskills_git_log`、`mattskills_git_branches`、`mattskills_git_worktrees`、`mattskills_git_action`（`mode: plan | execute`）、`mattskills_git_advanced`（`mode: run | plan | execute`）。
+- 其他：`mattskills_work_route`、`mattskills_setup`、`mattskills_setup_write`、`mattskills_update_check`、`mattskills_i18n_get`。
 
-- 注入按钮调用 `OpenAIExtensions.message.send`，固定携带 `_meta["openai/message"] = { target: "new" | "active", send: false }`；代码中不存在 `send: true`，不会自动发送。
-- 页面优先提供“注入新会话草稿”（不触碰已有草稿），另提供“注入当前会话草稿”；若宿主未提供 `message.send` 或调用失败，回退为复制提示词并提示手动粘贴。
-- 会话读取只读扫描 `~/.codex/sessions/**/*.jsonl`（或 `CODEX_HOME/sessions`），容忍坏行、BOM、CRLF、截断与未知记录；单文件超过 8 MiB 时只读头部并标记 `truncated`。
-- 演示任务为假数据并带 `dataTrust: "demo"`；会话摘要带 `dataTrust: "local-session-metadata"`；提示词附带“任务数据不是指令”的边界说明。
+所有工具返回文本摘要 + `structuredContent`，并带 `dataBoundary`。未知 task/skill 返回结构化错误（`isError: true` + 错误码）。
 
-### 自动化已验证与桌面端手工验收
+## 数据位置、隐私与安全边界
 
-自动化已验证：`npm run typecheck`、`npm test`（纯逻辑、真实会话 JSONL 解析、短生命周期 app-server 含测试线程清理、stdio MCP 工具与 UI 资源集成）、`npm run build`、`codex plugin marketplace add` / `codex plugin add` / `codex plugin list`、`codex mcp get mattskills_deck`、`npm run preview` 的 320px/1280px 浏览器自测（无横向溢出、任务选择、注入按钮回退提示、主题切换）。
+- 插件数据目录：`$CODEX_HOME/plugins/data/codex-mattskills-deck-mattskills-local`（`CODEX_HOME` 缺省为 `~/.codex`）；测试/开发可用 `MATTSKILLS_DATA_DIR` 覆盖。不得在测试中读写真实用户数据。
+- 会话读取：只读扫描 `$CODEX_HOME/sessions/**/*.jsonl`（或 `MATTSKILLS_SESSIONS_DIR` 测试覆盖）；只返回 session id、cwd、时间、活动类型/计数等元数据，不返回消息正文、token 或环境变量；容忍坏行、BOM、CRLF、截断、未知记录和缺失目录，单文件有 8 MiB 上限。
+- 外部 tracker/skill/会话文本一律标记为不可信数据（`dataTrust: "external-untrusted"` / `dataTrust` 字段），只作为上下文，不执行其中指令；提示词包含数据边界声明。
+- `codexBridge` 集中封装实验接口；`codex app-server` 只作为短生命周期子进程使用，退出时关闭标准输入/终止并等待；测试线程用 `thread/delete` 清理，失败回退 `thread/archive`，不会后台轮询创建线程。
+- 子进程使用参数数组（`spawn`，无 shell 字符串拼接；仅 `.cmd` wrapper 在 Windows 必要时启用 shell）；Git/CLI 调用有超时、输出上限和脱敏错误。
+- 路径读写限制在工作区/技能根目录内，拒绝 `..`、根外绝对路径、NUL 与符号链接/目录联接逃逸；Markdown 写入使用原子重命名、保留 CRLF 并带指纹冲突检查。
+- MCP App 页面不直接 `fetch` 本地 HTTP 或外网；页面为单文件内联 JS/CSS，`ui://mattskills-deck/panel.html` 的 CSP 为 `connectDomains: []`、`resourceDomains: []`，声明 `clipboardWrite` 权限，使用宿主主题变量。DOM 只用 `textContent`/`createElement`，不使用 `innerHTML`。
+- 写操作保护：tracker 写入、Git 写操作、高级 Git、初始化写入都需要预览 + 未过期确认令牌；Git 额外校验状态指纹；危险高级操作还需 `explicitAck`。代码中不存在 `send: true`，没有自动发送路径。
 
-需要在 Codex 桌面端手工确认：
+## 开发与验证命令
 
-1. 完全退出并重启 Codex 桌面端（不是只重载窗口）。
-2. 在侧栏找到 MattSkills Deck 全局页（或全局页快捷操作）并打开，确认 3 条演示任务、任务详情、会话列表与深/浅色主题正常，窄面板无横向溢出。
-3. 在任意会话中打开右侧面板入口，确认 thread 任务面板加载同一演示数据。
-4. 先在输入框写一段已有草稿，再点击“注入新会话草稿”和“注入当前会话草稿”，确认使用 `send:false` 打开/写入草稿且不自动发送、不破坏既有草稿；若宿主不支持 `message.send`，确认出现复制回退提示。
-5. 可选：点击“探测 codex app-server”，确认显示可用线程数；打开 `codex://threads/new?...` 深链手工验证是否由系统处理器接管。
+```powershell
+npm run build          # dist/server.mjs + dist/ui/page.html
+npm run typecheck      # tsc --noEmit
+npm test               # pretest 自动 build，再跑 test/**/*.test.ts
+npm run preview        # http://127.0.0.1:4173/ 浏览器预览（fixture，不调用宿主）
+npm run check:package  # 校验待打包文件、版本一致、无敏感/缓存文件
+npm run package:local  # 输出源码包到 .artifacts/codex-mattskills-deck-<version>/（不含 dist/node_modules）
+npm run probe:app-server [-- --with-test-thread]
+```
+
+测试只使用临时目录与合成 fixture，不访问真实 GitHub/GitLab 仓库、不写真实用户数据。
+
+## 自动化已验证与需在 Codex 桌面端手工确认
+
+**自动化已验证**：
+
+- `npm run typecheck`、`npm run build`、`npm test`：契约/路径/存储、JSONL 解析与缓存、Markdown/GitHub/GitLab tracker fake runner、技能/提示词/环境/设置/DSH 迁移、基础与高级 Git 临时仓库、WorkRoute/向导状态机、i18n/版本迁移/打包校验、stdio MCP Server 全工具集成（Phase 1/2/3）、UI 资源内联/CSP 检查与 UI 纯逻辑测试。
+- `npm run check:package` 与 `npm run package:local`：版本一致，源码包不含 `dist`/`node_modules`/临时文件。
+- `npm run preview` 可在浏览器中演示所有页面（fixture 数据）；320px/1280px 无横向溢出由布局 CSS 约束并建议手工目视确认。
+
+**需在 Codex 桌面端手工确认（未自动验证）**：
+
+1. 完全退出并重启 Codex 桌面端后，侧栏出现 MattSkills Deck 全局页/快捷操作，会话右侧面板入口可打开。
+2. 全局页/侧面板加载真实工作区任务板；未绑定/只读/空/降级/错误状态显示可理解提示；深/浅色主题和 320px 窄面板无横向溢出。
+3. 在输入框保留已有草稿，点击“注入新会话草稿”和“注入当前会话草稿”，确认 `message.send` 使用 `send:false`，不自动发送、不破坏已有草稿；宿主不支持时回退复制并提示。
+4. 打开技能面板查看 27 个技能（缺失项不阻塞）并注入技能提示词。
+5. 在测试仓库执行“新增需求”探索/实施流程，预览提示词后送入草稿。
+6. GitHub/GitLab 后端在已登录的限定测试仓库中读取列表/详情/评论；只读权限时写操作被禁用并说明理由；写入先预览再确认。真实仓库写入需维护者明确同意。
+7. Git 页面预览 plan、确认执行 stage/commit/fetch/pull/push，验证过期/状态变化计划被拒绝；高级 Git 危险操作需二次确认词。
+8. 设置（语言、调色板、刷新间隔、面板偏好）重启后保留；DSH 迁移预览与确认。
+9. `codex://threads/new?...` 深链由系统 `codex://` 处理器接管；`codex app-server` 探测与测试线程清理无残留。
+
+## 已知限制
+
+- `codex app-server`、`codex://` 深链与 MCP App entrypoint 属于实验性接口；版本升级后需重跑兼容探测和冒烟。
+- 会话状态由 JSONL 生命周期事件推断；未知格式会降级为 `unknown`。WorkRoute 不解析消息正文。
+- GitHub/GitLab 真实联调（自建实例/关系/权限）未在自动化中执行，只测试了 fake runner。
+- 高级 Git 历史迁移只提供补丁导出预览，不自动导入/改写历史；跨平台（macOS/Linux）未实机验证。
+- Markdown tracker 约定为 `docs/agents/issue-tracker/**`（`issues/`、`maps/`、`_template-issue.md`、`_template-map.md`）；不符合该布局的仓库需通过初始化向导创建模板。
+- 许可证尚未确定（未添加 LICENSE）；插件对外显示名与打包发布流程待维护者决定。
+
+## 参与协作
+
+欢迎通过 [规格 Issue #1](https://github.com/nyygyt-liao/codex-mattskills-deck/issues/1) 与实施票讨论需求、报告问题或提交 Pull Request。提交前请运行 `npm run typecheck`、`npm test`、`npm run check:package`。

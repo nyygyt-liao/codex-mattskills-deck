@@ -2,17 +2,22 @@
 
 ## 项目概况
 
-`codex-mattskills-deck` 是基于 MattSkills 的 Codex 图形化插件（公开仓库）。当前实现范围是 Issue #1 的 **Phase 0 纵向原型**：可本地安装的 Codex 插件、stdio MCP Server、内联 MCP App（global 侧栏页 + thread 会话右侧面板）、3 条演示假任务、`message.send` 草稿注入、只读会话 JSONL 读取与 `codex app-server` 探测。不要在没有 Issue 范围说明时扩展 Phase 1 功能（真实任务板/后端/Git 操作/技能面板等）。
+`codex-mattskills-deck` 是基于 MattSkills 的 Codex 图形化插件（公开仓库）。当前实现为 Issue #1 的 **Phase 3 候选版本（0.3.0）**：本地市场插件、stdio MCP Server、内联 MCP App（global 侧栏页 + thread 会话右侧面板）、Markdown/GitHub/GitLab tracker、技能/提示词/环境/设置、基础与高级 Git 受控写操作、WorkRoute、初始化向导、中英文文案、版本兼容与本地打包。演示假数据只允许出现在测试、fixture 与浏览器 preview 路径。不要在没有 Issue 范围说明时继续扩展新功能。
 
 ## 目录与模块
 
 - `.agents/plugins/marketplace.json`：本地市场 `mattskills-local`，指向仓库根。
 - `.codex-plugin/plugin.json`、`.mcp.json`、`assets/icon.svg`：Codex 插件清单与 MCP 启动配置。
-- `src/domain/`：演示任务假数据（`tasks.ts`）与提示词构建（`prompts.ts`），纯逻辑、无 I/O。
-- `src/codexBridge/`：所有依赖 Codex 实验接口的代码集中在此（`sessions.ts` 只读 JSONL 解析、`appServer.ts` 短生命周期 JSON-RPC 探测、`deepLink.ts` 深链构造、`probe-cli.ts` 命令行探测）。新实验接口/版本差异必须封装在该层并提供能力探测或降级。
+- `src/contracts/`、`src/workspace/`、`src/storage/`：公共契约、路径安全与插件存储基础层（#2）。
+- `src/domain/`：Phase 0 演示假数据兼容层（仅测试/preview 使用）与旧提示词导出。
+- `src/codexBridge/`：所有依赖 Codex 实验接口的代码集中在此（`sessions.ts` 只读 JSONL 解析与有界缓存、`appServer.ts` 短生命周期 JSON-RPC 探测、`deepLink.ts` 深链构造、`probe-cli.ts` 命令行探测）。新实验接口/版本差异必须封装在该层并提供能力探测或降级。
+- `src/tracker/{markdown,github,gitlab}/`：统一 `TrackerBackend` 契约的三个后端；写操作返回指纹/冲突/只读结果。
+- `src/skills/`、`src/prompts/`、`src/env/`、`src/settings/`：27 个技能、提示词、环境检查、设置与 DSH 迁移。
+- `src/git/{core,advanced}/`：真实 Git 进程、只读视图与计划/确认令牌/状态指纹保护的写操作与高级 Git。
+- `src/workroute/`、`src/setup/`、`src/i18n/`、`src/update/`：会话聚合、初始化向导状态机、中英文文案、兼容/更新/数据迁移。
 - `src/server/`：MCP Server 工具与 UI 资源注册（`createServer.ts`）、内联 HTML 加载（`uiHtml.ts`）、stdio 入口（`index.ts`）。
-- `src/app/`：MCP App 前端（`main.ts`、`styles.css`、`index.html`），由 esbuild 打包为内联单文件 `dist/ui/page.html`。
-- `scripts/`：`build.mjs`、`preview.mjs`、`install-local.mjs`。
+- `src/app/`：MCP App 前端（`main.ts`、`bridge.ts`、`dom.ts`、`format.ts`、`types.ts`、`views/*.ts`、`styles.css`、`index.html`），由 esbuild 打包为内联单文件 `dist/ui/page.html`。
+- `scripts/`：`build.mjs`、`preview.mjs`、`install-local.mjs`、`verify-package.mjs`、`package-local.mjs`。
 - `test/`：Node 内置测试运行器（`node --test` + `tsx`）。
 - `dist/`、`node_modules/` 不入库；本地安装/重启 Codex 前需先 `npm run build`。
 
