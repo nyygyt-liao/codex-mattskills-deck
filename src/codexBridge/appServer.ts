@@ -24,6 +24,7 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
   timer: NodeJS.Timeout;
+  cleanup?: () => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -128,6 +129,7 @@ export class CodexAppServerClient {
     this.exitError = error;
     for (const [id, pending] of this.pending) {
       clearTimeout(pending.timer);
+      pending.cleanup?.();
       pending.reject(error);
       this.pending.delete(id);
     }
@@ -162,9 +164,12 @@ export class CodexAppServerClient {
     }
   }
 
-  private request(method: string, params: unknown, timeoutMs = this.requestTimeoutMs): Promise<unknown> {
+  private request(method: string, params: unknown, timeoutMs = this.requestTimeoutMs, signal?: AbortSignal): Promise<unknown> {
     if (this.exited) {
       return Promise.reject(this.exitError ?? new Error("codex app-server is not running"));
+    }
+    if (signal?.aborted === true) {
+      return Promise.reject(new Error(`codex app-server request cancelled: ${method}`));
     }
     const id = this.nextId;
     this.nextId += 1;
@@ -174,11 +179,26 @@ export class CodexAppServerClient {
         reject(new Error(`codex app-server request timed out after ${timeoutMs}ms: ${method}`));
       }, timeoutMs);
       timer.unref?.();
-      this.pending.set(id, { resolve, reject, timer });
+      let cleanup: (() => void) | undefined;
+      if (signal !== undefined) {
+        const onAbort = (): void => {
+          const pending = this.pending.get(id);
+          if (pending !== undefined) {
+            this.pending.delete(id);
+            clearTimeout(pending.timer);
+            pending.cleanup?.();
+            pending.reject(new Error(`codex app-server request cancelled: ${method}`));
+          }
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        cleanup = () => signal.removeEventListener("abort", onAbort);
+      }
+      this.pending.set(id, { resolve, reject, timer, ...(cleanup === undefined ? {} : { cleanup }) });
       try {
         this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
       } catch (error) {
         clearTimeout(timer);
+        cleanup?.();
         this.pending.delete(id);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
@@ -199,24 +219,24 @@ export class CodexAppServerClient {
     this.notify("initialized");
   }
 
-  async listThreads(params: { limit?: number; cwd?: string; sortKey?: string } = {}): Promise<ThreadSummary[]> {
+  async listThreads(params: { limit?: number; cwd?: string; sortKey?: string; signal?: AbortSignal } = {}): Promise<ThreadSummary[]> {
     const result = await this.request("thread/list", {
       limit: params.limit ?? 10,
       cwd: params.cwd,
       sortKey: params.sortKey ?? "updated_at",
       sortDirection: "desc"
-    });
+    }, this.requestTimeoutMs, params.signal);
     if (!isRecord(result) || !Array.isArray(result.data)) {
       return [];
     }
     return result.data.map(mapThread).filter((thread): thread is ThreadSummary => thread !== null);
   }
 
-  async startThread(params: { cwd?: string; ephemeral?: boolean }): Promise<ThreadSummary> {
+  async startThread(params: { cwd?: string; ephemeral?: boolean; signal?: AbortSignal }): Promise<ThreadSummary> {
     const result = await this.request("thread/start", {
       cwd: params.cwd,
       ephemeral: params.ephemeral ?? true
-    });
+    }, this.requestTimeoutMs, params.signal);
     const thread = isRecord(result) ? mapThread(result.thread) : null;
     if (thread === null) {
       throw new Error("thread/start returned no thread summary.");
@@ -224,12 +244,22 @@ export class CodexAppServerClient {
     return thread;
   }
 
-  async deleteThread(threadId: string): Promise<void> {
-    await this.request("thread/delete", { threadId });
+  async deleteThread(threadId: string, signal?: AbortSignal): Promise<void> {
+    await this.request("thread/delete", { threadId }, this.requestTimeoutMs, signal);
   }
 
-  async archiveThread(threadId: string): Promise<void> {
-    await this.request("thread/archive", { threadId });
+  async archiveThread(threadId: string, signal?: AbortSignal): Promise<void> {
+    await this.request("thread/archive", { threadId }, this.requestTimeoutMs, signal);
+  }
+
+  async readThread(threadId: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    const result = await this.request("thread/read", { threadId, includeTurns: false }, this.requestTimeoutMs, signal);
+    return isRecord(result) ? result : {};
+  }
+
+  async renameThread(threadId: string, name: string, signal?: AbortSignal): Promise<void> {
+    if (name.trim().length === 0) throw new Error("Thread name must not be empty.");
+    await this.request("thread/name/set", { threadId, name: name.trim() }, this.requestTimeoutMs, signal);
   }
 
   async close(): Promise<void> {
