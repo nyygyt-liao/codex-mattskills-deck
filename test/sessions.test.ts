@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  clearSessionCache,
   parseSessionJsonl,
+  querySessions,
   readSessionFile,
   scanSessions
 } from "../src/codexBridge/sessions.js";
@@ -241,4 +243,42 @@ test("real local Codex sessions (when present) parse into readable summaries", a
     assert.ok(session.cwd === null || typeof session.cwd === "string");
     assert.ok(["running", "idle", "unknown"].includes(session.status));
   }
+});
+
+test("querySessions filters by cwd, time window, limit and uses a bounded cache", async () => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), "mattskills-query-"));
+  const now = Date.parse("2026-12-17T12:00:00.000Z");
+  await writeFile(
+    path.join(rootDir, "a.jsonl"),
+    jsonl([
+      { timestamp: "2026-12-17T11:55:00.000Z", type: "session_meta", payload: { id: "s-a", cwd: "C:\\Repo A" } },
+      { timestamp: "2026-12-17T11:56:00.000Z", type: "event_msg", payload: { type: "task_started" } }
+    ]),
+    "utf8"
+  );
+  await writeFile(
+    path.join(rootDir, "b.jsonl"),
+    jsonl([
+      { timestamp: "2026-12-15T11:55:00.000Z", type: "session_meta", payload: { id: "s-b", cwd: "C:\\Repo B" } }
+    ]),
+    "utf8"
+  );
+  clearSessionCache();
+  const byCwd = await querySessions({ sessionsDir: rootDir, cwd: "c:\\repo a\\", cacheTtlMs: 0 });
+  assert.deepEqual(byCwd.sessions.map((session) => session.sessionId), ["s-a"]);
+  const recent = await querySessions({ sessionsDir: rootDir, sinceMinutes: 60, now, cacheTtlMs: 0 });
+  assert.deepEqual(recent.sessions.map((session) => session.sessionId), ["s-a"]);
+  const limited = await querySessions({ sessionsDir: rootDir, limit: 1, cacheTtlMs: 0 });
+  assert.equal(limited.sessions.length, 1);
+  const first = await querySessions({ sessionsDir: rootDir, cacheTtlMs: 60000, now });
+  await writeFile(
+    path.join(rootDir, "c.jsonl"),
+    jsonl([{ timestamp: "2026-12-17T11:59:00.000Z", type: "session_meta", payload: { id: "s-c", cwd: "C:\\Repo C" } }]),
+    "utf8"
+  );
+  const cached = await querySessions({ sessionsDir: rootDir, cacheTtlMs: 60000, now: now + 1000 });
+  assert.equal(cached.scannedFiles, first.scannedFiles, "cached scan within TTL does not rescan");
+  clearSessionCache();
+  const rescanned = await querySessions({ sessionsDir: rootDir, cacheTtlMs: 60000, now: now + 1000 });
+  assert.equal(rescanned.scannedFiles, first.scannedFiles + 1);
 });

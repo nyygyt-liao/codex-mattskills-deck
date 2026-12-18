@@ -1,4 +1,5 @@
 export const MAX_DEEP_LINK_PROMPT_LENGTH = 6000;
+export const MAX_DEEP_LINK_PATH_LENGTH = 32767;
 
 export interface NewThreadDeepLinkInput {
   path: string;
@@ -13,6 +14,12 @@ export function buildNewThreadDeepLink(input: NewThreadDeepLinkInput): string {
   const targetPath = input.path.trim();
   if (targetPath.length === 0) {
     throw new Error("A non-empty workspace path is required for a new-thread deep link.");
+  }
+  if (targetPath.length > MAX_DEEP_LINK_PATH_LENGTH) {
+    throw new Error(`Workspace path is too long for a deep link (${targetPath.length} > ${MAX_DEEP_LINK_PATH_LENGTH} characters).`);
+  }
+  if (/[\u0000-\u001f\u007f]/.test(targetPath)) {
+    throw new Error("Workspace path must not contain control characters.");
   }
   const prompt = input.prompt ?? "";
   if (prompt.length > MAX_DEEP_LINK_PROMPT_LENGTH) {

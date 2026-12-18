@@ -142,6 +142,10 @@ export function parseSessionJsonl(
       originator = nonEmptyString(payload.originator) ?? originator;
       cliVersion = nonEmptyString(payload.cli_version) ?? cliVersion;
       source = nonEmptyString(payload.source) ?? nonEmptyString(payload.originator) ?? source;
+      if (status === "unknown" && (sessionId !== null || cwd !== null)) {
+        // A valid rollout header with no active turn yet is an idle session.
+        status = "idle";
+      }
       continue;
     }
 
@@ -272,6 +276,9 @@ async function collectJsonlFiles(rootDir: string): Promise<{ files: string[]; er
 }
 
 function compareSessions(a: SessionSummary, b: SessionSummary): number {
+  if ((a.lastActivityAt === null) !== (b.lastActivityAt === null)) {
+    return a.lastActivityAt === null ? 1 : -1;
+  }
   const aTime = Date.parse(a.lastActivityAt ?? a.fileModifiedAt ?? "");
   const bTime = Date.parse(b.lastActivityAt ?? b.fileModifiedAt ?? "");
   const safeA = Number.isFinite(aTime) ? aTime : 0;
@@ -305,4 +312,64 @@ export async function scanSessions(options: SessionScanOptions = {}): Promise<Se
     malformedLines: sessions.reduce((sum, session) => sum + session.malformedLines, 0),
     errors
   };
+}
+
+interface SessionCacheEntry {
+  expiresAt: number;
+  result: SessionScanResult;
+}
+
+const SESSION_CACHE_LIMIT = 8;
+const sessionCache = new Map<string, SessionCacheEntry>();
+
+export interface SessionQueryOptions extends SessionScanOptions {
+  cwd?: string;
+  sinceMinutes?: number;
+  cacheTtlMs?: number;
+  now?: number;
+}
+
+function normalizedWorkspace(value: string): string {
+  const trimmed = value.trim().replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? trimmed.toLowerCase() : trimmed;
+}
+
+/** Bounded, short-lived cache so repeated UI refreshes do not rescan the disk every time. */
+export async function querySessions(options: SessionQueryOptions = {}): Promise<SessionScanResult> {
+  const sessionsDir = options.sessionsDir ?? defaultSessionsDir(options.env ?? process.env);
+  const limit = Math.max(1, Math.min(options.limit ?? 20, 200));
+  const ttl = Math.max(0, options.cacheTtlMs ?? 3000);
+  const cacheKey = `${sessionsDir}|${options.maxBytes ?? DEFAULT_MAX_SESSION_FILE_BYTES}`;
+  const now = options.now ?? Date.now();
+  let cached = ttl > 0 ? sessionCache.get(cacheKey) : undefined;
+  if (cached === undefined || cached.expiresAt <= now) {
+    const result = await scanSessions({ ...options, limit: 200 });
+    cached = { expiresAt: now + ttl, result };
+    if (ttl > 0) {
+      sessionCache.set(cacheKey, cached);
+      while (sessionCache.size > SESSION_CACHE_LIMIT) {
+        const oldest = sessionCache.keys().next().value;
+        if (oldest === undefined) break;
+        sessionCache.delete(oldest);
+      }
+    }
+  }
+  let sessions = cached.result.sessions;
+  if (options.cwd !== undefined) {
+    const target = normalizedWorkspace(options.cwd);
+    sessions = sessions.filter((session) => session.cwd !== null && normalizedWorkspace(session.cwd) === target);
+  }
+  if (options.sinceMinutes !== undefined) {
+    const cutoff = now - options.sinceMinutes * 60_000;
+    sessions = sessions.filter((session) => {
+      const stamp = Date.parse(session.lastActivityAt ?? session.fileModifiedAt ?? "");
+      // Undated rollouts stay visible as unknown rather than silently disappearing.
+      return !Number.isFinite(stamp) || stamp >= cutoff;
+    });
+  }
+  return { ...cached.result, sessions: sessions.slice(0, limit) };
+}
+
+export function clearSessionCache(): void {
+  sessionCache.clear();
 }
