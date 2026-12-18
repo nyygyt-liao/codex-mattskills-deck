@@ -1,6 +1,6 @@
 {
   "name": "codex-mattskills-deck",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "MattSkills Deck: a Codex plugin (stdio MCP server + MCP App UI) for MattSkills tasks, prompts and sessions.",
   "type": "module",
@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "preview": "node scripts/preview.mjs",
+    "check:package": "node scripts/verify-package.mjs",
+    "package:local": "node scripts/package-local.mjs",
     "probe:app-server": "node --import tsx src/codexBridge/probe-cli.ts",
     "install:local": "node scripts/install-local.mjs"
   },

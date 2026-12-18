@@ -1,6 +1,6 @@
 {
   "name": "codex-mattskills-deck",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "MattSkills Deck brings a MattSkills task board, prompt drafts and read-only Codex session status into Codex through a local MCP server and MCP App UI.",
   "author": {
     "name": "nyygyt-liao",
@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "MattSkills Deck",
     "shortDescription": "MattSkills tasks, prompt drafts and session status",
-    "longDescription": "MattSkills Deck is a Codex plugin prototype: a global sidebar page and a thread side panel render demo tasks, build task prompts that are placed into conversation drafts without sending, and read recent Codex session JSONL metadata. Phase 0 only uses fake task data and read-only local session metadata.",
+    "longDescription": "MattSkills Deck is a Codex plugin with a global sidebar page and a thread side panel for MattSkills tasks, skills, prompt drafts, environment checks, WorkRoute, version control and setup. Local Markdown, GitHub and GitLab tracker backends and Git write operations are explicit, previewable and confirmation-gated.",
     "developerName": "nyygyt-liao",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Read", "Write"],
@@ -28,7 +28,7 @@
     "composerIcon": "./assets/icon.svg",
     "logo": "./assets/icon.svg",
     "defaultPrompt": [
-      "Open MattSkills Deck and show the demo tasks and recent Codex sessions"
+      "Open MattSkills Deck and show the task board"
     ],
     "brandColor": "#2563EB",
     "screenshots": []
